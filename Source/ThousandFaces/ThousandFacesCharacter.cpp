@@ -12,11 +12,21 @@
 #include "InputActionValue.h"
 #include "ThousandFaces.h"
 
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+
+
+namespace
+{
+	const FName QuinnArchetypeId(TEXT("Quinn"));
+	const FName MannyArchetypeId(TEXT("Manny"));
+}
+
 AThousandFacesCharacter::AThousandFacesCharacter()
 {
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
-		
+
 	// Don't rotate when the controller rotates. Let that just affect the camera.
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
@@ -48,6 +58,71 @@ AThousandFacesCharacter::AThousandFacesCharacter()
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
+}
+
+void AThousandFacesCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	TryApplyArchetype(QuinnArchetypeId);
+}
+
+void AThousandFacesCharacter::ToggleArchetype()
+{
+	TryApplyArchetype(AppearanceSpec.ArchetypeId == QuinnArchetypeId ? MannyArchetypeId : QuinnArchetypeId);
+}
+
+bool AThousandFacesCharacter::TryApplyArchetype(FName RequestedId) // mesh write success-> write ID
+{
+	FCharacterAppearanceSpec Candidate = AppearanceSpec;
+	Candidate.ArchetypeId = RequestedId;
+
+	if (!TryApplyArchetypeMesh(Candidate))
+	{
+		return false;
+	}
+	AppearanceSpec = Candidate;
+	UE_LOG(LogThousandFaces, Log, TEXT("Appearance ArchetypeId=%s Mesh=%s AnimClass=%s Speed=%.1f"),
+	       *AppearanceSpec.ArchetypeId.ToString(), *GetNameSafe(GetMesh()->GetSkeletalMeshAsset()),
+	       *GetNameSafe(GetMesh()->GetAnimClass()), GetVelocity().Size2D());
+	return true;
+}
+
+bool AThousandFacesCharacter::TryApplyArchetypeMesh(const FCharacterAppearanceSpec& Spec)
+{
+	if (!AppearanceCatalog)
+	{
+		UE_LOG(LogThousandFaces, Warning, TEXT("%s: Missing appearance catalog."), *GetName());
+		return false;
+	}
+
+	const FName RequestedId = Spec.ArchetypeId;
+	USkeletalMesh* RequestedMesh = AppearanceCatalog->ResolveMesh(Spec).LoadSynchronous();
+
+	if (!RequestedMesh)
+	{
+		UE_LOG(LogThousandFaces, Warning, TEXT("%s: No mesh configured for ArchetypeId '%s'."), *GetName(),
+		       *RequestedId.ToString());
+		return false;
+	}
+
+	USkeletalMeshComponent* CharacterMesh = GetMesh();
+	const USkeletalMesh* CurrentMesh = CharacterMesh ? CharacterMesh->GetSkeletalMeshAsset() : nullptr;
+	if (!CurrentMesh || !RequestedMesh->GetSkeleton() || CurrentMesh->GetSkeleton() != RequestedMesh->GetSkeleton())
+	{
+		UE_LOG(LogThousandFaces, Warning, TEXT("%s: Archetype '%s' requires a mesh with the current skeleton."),
+		       *GetName(),
+		       *RequestedId.ToString());
+
+		return false;
+	}
+
+	if (CurrentMesh != RequestedMesh)
+	{
+		CharacterMesh->SetSkeletalMesh(RequestedMesh, false);
+	}
+
+	return CharacterMesh->GetSkeletalMeshAsset() == RequestedMesh;
 }
 
 void AThousandFacesCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)

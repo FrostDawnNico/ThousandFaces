@@ -5,6 +5,9 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+
+#include "CharacterAppearanceCatalog.h"
+
 #include "ThousandFacesCharacter.generated.h"
 
 class USpringArmComponent;
@@ -30,9 +33,17 @@ class AThousandFacesCharacter : public ACharacter
 	/** Follow camera */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
-	
-protected:
 
+	UPROPERTY(EditDefaultsOnly, Category="Appearance")
+	TObjectPtr<UCharacterAppearanceCatalog> AppearanceCatalog;
+
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Appearance",
+		meta=(AllowPrivateAccess="true"))
+	FCharacterAppearanceSpec AppearanceSpec;
+
+	bool TryApplyArchetypeMesh(const FCharacterAppearanceSpec& Spec);
+
+protected:
 	/** Jump Input Action */
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* JumpAction;
@@ -52,9 +63,16 @@ protected:
 public:
 
 	/** Constructor */
-	AThousandFacesCharacter();	
+	AThousandFacesCharacter();
+
+	UFUNCTION(BlueprintCallable, Category="Appearance")
+	void ToggleArchetype();
+
+	UFUNCTION(BlueprintCallable, Category="Appearance")
+	bool TryApplyArchetype(FName RequestedId);
 
 protected:
+	virtual void BeginPlay() override;
 
 	/** Initialize input action bindings */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
