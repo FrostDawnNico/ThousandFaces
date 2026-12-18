@@ -5,11 +5,9 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
-
-#include "CharacterAppearanceCatalog.h"
-
 #include "ThousandFacesCharacter.generated.h"
 
+class UCharacterAppearanceComponent;
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
@@ -34,14 +32,8 @@ class AThousandFacesCharacter : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
 
-	UPROPERTY(EditDefaultsOnly, Category="Appearance")
-	TObjectPtr<UCharacterAppearanceCatalog> AppearanceCatalog;
-
-	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Appearance",
-		meta=(AllowPrivateAccess="true"))
-	FCharacterAppearanceSpec AppearanceSpec;
-
-	bool TryApplyArchetypeMesh(const FCharacterAppearanceSpec& Spec);
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Appearance", meta=(AllowPrivateAccess="true"))
+	TObjectPtr<UCharacterAppearanceComponent> AppearanceComponent;
 
 protected:
 	/** Jump Input Action */
@@ -61,7 +53,6 @@ protected:
 	UInputAction* MouseLookAction;
 
 public:
-
 	/** Constructor */
 	AThousandFacesCharacter();
 
@@ -78,7 +69,6 @@ protected:
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
 protected:
-
 	/** Called for movement input */
 	void Move(const FInputActionValue& Value);
 
@@ -86,7 +76,6 @@ protected:
 	void Look(const FInputActionValue& Value);
 
 public:
-
 	/** Handles move inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoMove(float Right, float Forward);
@@ -104,11 +93,9 @@ public:
 	virtual void DoJumpEnd();
 
 public:
-
 	/** Returns CameraBoom subobject **/
 	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
 
 	/** Returns FollowCamera subobject **/
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
 };
-

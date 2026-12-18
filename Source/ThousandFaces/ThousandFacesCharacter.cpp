@@ -12,8 +12,7 @@
 #include "InputActionValue.h"
 #include "ThousandFaces.h"
 
-#include "Components/SkeletalMeshComponent.h"
-#include "Engine/SkeletalMesh.h"
+#include "CharacterAppearanceComponent.h"
 
 
 namespace
@@ -58,10 +57,14 @@ AThousandFacesCharacter::AThousandFacesCharacter()
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
+
+	AppearanceComponent = CreateDefaultSubobject<UCharacterAppearanceComponent>(TEXT("AppearanceComponent"));
 }
 
 void AThousandFacesCharacter::BeginPlay()
 {
+	// Bind the body before Super::BeginPlay() so components and Blueprints can request appearance changes during initialization.
+	AppearanceComponent->BindBody(GetMesh());
 	Super::BeginPlay();
 
 	TryApplyArchetype(QuinnArchetypeId);
@@ -69,81 +72,41 @@ void AThousandFacesCharacter::BeginPlay()
 
 void AThousandFacesCharacter::ToggleArchetype()
 {
-	TryApplyArchetype(AppearanceSpec.ArchetypeId == QuinnArchetypeId ? MannyArchetypeId : QuinnArchetypeId);
+	const FName CurrentId = AppearanceComponent->GetTargetSpec().ArchetypeId;
+	TryApplyArchetype(CurrentId == QuinnArchetypeId ? MannyArchetypeId : QuinnArchetypeId);
 }
 
 bool AThousandFacesCharacter::TryApplyArchetype(FName RequestedId) // mesh write success-> write ID
 {
-	FCharacterAppearanceSpec Candidate = AppearanceSpec;
+	FCharacterAppearanceSpec Candidate = AppearanceComponent->GetTargetSpec();
 	Candidate.ArchetypeId = RequestedId;
 
-	if (!TryApplyArchetypeMesh(Candidate))
-	{
-		return false;
-	}
-	AppearanceSpec = Candidate;
-	UE_LOG(LogThousandFaces, Log, TEXT("Appearance ArchetypeId=%s Mesh=%s AnimClass=%s Speed=%.1f"),
-	       *AppearanceSpec.ArchetypeId.ToString(), *GetNameSafe(GetMesh()->GetSkeletalMeshAsset()),
-	       *GetNameSafe(GetMesh()->GetAnimClass()), GetVelocity().Size2D());
-	return true;
-}
-
-bool AThousandFacesCharacter::TryApplyArchetypeMesh(const FCharacterAppearanceSpec& Spec)
-{
-	if (!AppearanceCatalog)
-	{
-		UE_LOG(LogThousandFaces, Warning, TEXT("%s: Missing appearance catalog."), *GetName());
-		return false;
-	}
-
-	const FName RequestedId = Spec.ArchetypeId;
-	USkeletalMesh* RequestedMesh = AppearanceCatalog->ResolveMesh(Spec).LoadSynchronous();
-
-	if (!RequestedMesh)
-	{
-		UE_LOG(LogThousandFaces, Warning, TEXT("%s: No mesh configured for ArchetypeId '%s'."), *GetName(),
-		       *RequestedId.ToString());
-		return false;
-	}
-
-	USkeletalMeshComponent* CharacterMesh = GetMesh();
-	const USkeletalMesh* CurrentMesh = CharacterMesh ? CharacterMesh->GetSkeletalMeshAsset() : nullptr;
-	if (!CurrentMesh || !RequestedMesh->GetSkeleton() || CurrentMesh->GetSkeleton() != RequestedMesh->GetSkeleton())
-	{
-		UE_LOG(LogThousandFaces, Warning, TEXT("%s: Archetype '%s' requires a mesh with the current skeleton."),
-		       *GetName(),
-		       *RequestedId.ToString());
-
-		return false;
-	}
-
-	if (CurrentMesh != RequestedMesh)
-	{
-		CharacterMesh->SetSkeletalMesh(RequestedMesh, false);
-	}
-
-	return CharacterMesh->GetSkeletalMeshAsset() == RequestedMesh;
+	return AppearanceComponent->RequestAppearance(Candidate);
 }
 
 void AThousandFacesCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	// Set up action bindings
-	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
-		
+	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
+	{
 		// Jumping
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AThousandFacesCharacter::Move);
-		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &AThousandFacesCharacter::Look);
+		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this,
+		                                   &AThousandFacesCharacter::Look);
 
 		// Looking
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AThousandFacesCharacter::Look);
 	}
 	else
 	{
-		UE_LOG(LogThousandFaces, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."), *GetNameSafe(this));
+		UE_LOG(LogThousandFaces, Error,
+		       TEXT(
+			       "'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."
+		       ), *GetNameSafe(this));
 	}
 }
 
