@@ -10,7 +10,7 @@
 #include "CharacterAppearanceComponent.generated.h"
 
 class USkeletalMeshComponent;
-
+struct FStreamableHandle;
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class THOUSANDFACES_API UCharacterAppearanceComponent : public UActorComponent
@@ -25,10 +25,14 @@ public:
 
 	const FCharacterAppearanceSpec& GetTargetSpec() const
 	{
-		return AppliedSpec;
+		return ActiveLoadHandle.IsValid() ? PendingSpec : AppliedSpec;
 	}
 
+	// True means the request was accepted. Only a successful application changes AppliedSpec.
 	bool RequestAppearance(const FCharacterAppearanceSpec& Candidate);
+
+protected:
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
 	UPROPERTY(EditDefaultsOnly, Category="Appearance")
@@ -40,6 +44,15 @@ private:
 	UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category="Appearance",
 		meta=(AllowPrivateAccess="true"))
 	FCharacterAppearanceSpec AppliedSpec;
+
+	FCharacterAppearanceSpec PendingSpec;
+	TSharedPtr<FStreamableHandle> ActiveLoadHandle;
+	uint64 RequestSerial = 0;
+	uint32 PendingSpecHash = 0;
+
+	void CancelAppearanceRequest();
+	void HandleAssetsLoaded(TSharedPtr<FStreamableHandle> LoadedHandle, uint64 CompletedSerial,
+	                        uint32 ExpectedSpecHash);
 
 	bool ApplyResolvedAppearance(const FCharacterAppearanceSpec& Candidate, USkeletalMesh* Mesh);
 };

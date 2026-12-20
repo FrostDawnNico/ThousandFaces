@@ -76,7 +76,7 @@ void AThousandFacesCharacter::ToggleArchetype()
 	TryApplyArchetype(CurrentId == QuinnArchetypeId ? MannyArchetypeId : QuinnArchetypeId);
 }
 
-bool AThousandFacesCharacter::TryApplyArchetype(FName RequestedId) // mesh write success-> write ID
+bool AThousandFacesCharacter::TryApplyArchetype(FName RequestedId) // Returns whether the request was accepted.
 {
 	FCharacterAppearanceSpec Candidate = AppearanceComponent->GetTargetSpec();
 	Candidate.ArchetypeId = RequestedId;
