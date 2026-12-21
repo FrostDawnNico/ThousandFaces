@@ -1,13 +1,16 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "CharacterAppearanceComponent.h"
 
 #include "Components/SkeletalMeshComponent.h"
-#include "Engine/SkeletalMesh.h"
 #include "Engine/AssetManager.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StreamableManager.h"
 #include "GameFramework/Actor.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+
 #include "ThousandFaces.h"
 
 // Sets default values for this component's properties
@@ -41,11 +44,20 @@ bool UCharacterAppearanceComponent::RequestAppearance(const FCharacterAppearance
 		return false;
 	}
 
+	FName Parameter;
+	FLinearColor Color;
+	if (!Catalog->ResolveBodyTint(Candidate, Parameter, Color))
+	{
+		UE_LOG(LogThousandFaces, Warning, TEXT("Invalid body tint configuration or color index %u."),
+		       Candidate.BodyColorIndex);
+		return false;
+	}
+
 	// Candidate may refer to the current target. Snapshot it before replacing that request.
 	const FCharacterAppearanceSpec NextSpec = Candidate;
 	CancelAppearanceRequest();
 	PendingSpec = NextSpec;
-	PendingSpecHash = GetTypeHash(PendingSpec.ArchetypeId);
+	PendingSpecHash = GetTypeHash(PendingSpec);
 
 	FStreamableAsyncLoadParams Params;
 	Params.TargetsToStream.Add(MeshRef.ToSoftObjectPath());
@@ -107,6 +119,45 @@ void UCharacterAppearanceComponent::HandleAssetsLoaded(TSharedPtr<FStreamableHan
 	UE_LOG(LogThousandFaces, Verbose, TEXT("Request %llu applied=%d."), CompletedSerial, bApplied);
 }
 
+bool UCharacterAppearanceComponent::PrepareBodyMaterials(USkeletalMesh* Mesh, FName Parameter,
+                                                         TArray<TObjectPtr<UMaterialInstanceDynamic>>& OutMaterials)
+const
+{
+	// Both mannequin body slots use the same tint. Read parents from the target mesh, never the old overrides.
+	const auto& Slots = Mesh->GetMaterials();
+	const bool bSameMesh = BodyComponent->GetSkeletalMeshAsset() == Mesh;
+	OutMaterials.Reserve(Slots.Num());
+	for (int32 Index = 0; Index < Slots.Num(); ++Index)
+	{
+		UMaterialInterface* Parent = Slots[Index].MaterialInterface;
+		FLinearColor DefaultTint;
+		if (!IsValid(Parent) || !Parent->GetVectorParameterValue(Parameter, DefaultTint))
+		{
+			UE_LOG(LogThousandFaces, Warning, TEXT("%s slot %d lacks vector '%s'."), *GetNameSafe(Mesh), Index,
+			       *Parameter.ToString());
+			return false;
+		}
+
+		UMaterialInstanceDynamic* Owned = BodyMaterials.IsValidIndex(Index) ? BodyMaterials[Index].Get() : nullptr;
+		const auto& Overrides = BodyComponent->OverrideMaterials;
+		UMaterialInterface* Bound = Overrides.IsValidIndex(Index) ? Overrides[Index].Get() : nullptr;
+		if (Bound && Bound != Owned)
+		{
+			UE_LOG(LogThousandFaces, Warning, TEXT("Body slot %d has an external material override."), Index);
+			return false;
+		}
+
+		const bool bReuse = bSameMesh && IsValid(Owned) && Bound == Owned && Owned->Parent == Parent;
+		UMaterialInstanceDynamic* Material = bReuse ? Owned : UMaterialInstanceDynamic::Create(Parent, BodyComponent);
+		if (!IsValid(Material))
+		{
+			return false;
+		}
+		OutMaterials.Add(Material);
+	}
+	return !OutMaterials.IsEmpty();
+}
+
 bool UCharacterAppearanceComponent::ApplyResolvedAppearance(const FCharacterAppearanceSpec& Candidate,
                                                             USkeletalMesh* Mesh)
 {
@@ -126,9 +177,19 @@ bool UCharacterAppearanceComponent::ApplyResolvedAppearance(const FCharacterAppe
 		return false;
 	}
 
+	// Validate every slot before changing the visible mesh or any reused material.
+	FName Parameter;
+	FLinearColor Color;
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> NextMaterials;
+	if (!IsValid(Catalog) || !Catalog->ResolveBodyTint(Candidate, Parameter, Color) || !PrepareBodyMaterials(
+		Mesh, Parameter, NextMaterials))
+	{
+		return false;
+	}
+
 	if (CurrentMesh != Mesh)
 	{
-		BodyComponent->SetSkeletalMesh(Mesh, false); // replace
+		BodyComponent->SetSkeletalMesh(Mesh, false);
 	}
 
 	if (BodyComponent->GetSkeletalMeshAsset() != Mesh)
@@ -136,9 +197,20 @@ bool UCharacterAppearanceComponent::ApplyResolvedAppearance(const FCharacterAppe
 		return false;
 	}
 
+	for (int32 Index = 0; Index < NextMaterials.Num(); ++Index)
+	{
+		UMaterialInstanceDynamic* Material = NextMaterials[Index];
+		Material->SetVectorParameterValue(Parameter, Color);
+		if (BodyComponent->GetMaterial(Index) != Material)
+		{
+			BodyComponent->SetMaterial(Index, Material);
+		}
+	}
+	BodyMaterials = MoveTemp(NextMaterials);
+
 	AppliedSpec = Candidate;
-	UE_LOG(LogThousandFaces, Log, TEXT("Appearance ArchetypeId=%s Mesh=%s AnimClass=%s Speed=%.1f"),
-	       *AppliedSpec.ArchetypeId.ToString(), *GetNameSafe(Mesh),
-	       *GetNameSafe(BodyComponent->GetAnimClass()), GetOwner()->GetVelocity().Size2D());
+	UE_LOG(LogThousandFaces, Log, TEXT("Appearance ArchetypeId=%s Mesh=%s AnimClass=%s Speed=%.1f BodyColorIndex=%u"),
+	       *AppliedSpec.ArchetypeId.ToString(), *GetNameSafe(Mesh), *GetNameSafe(BodyComponent->GetAnimClass()),
+	       GetOwner()->GetVelocity().Size2D(), AppliedSpec.BodyColorIndex);
 	return true;
 }

@@ -1,14 +1,16 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
 #include "CoreMinimal.h"
+
 #include "Components/ActorComponent.h"
 
 #include "CharacterAppearanceCatalog.h"
 
 #include "CharacterAppearanceComponent.generated.h"
 
+class UMaterialInstanceDynamic;
 class USkeletalMeshComponent;
 struct FStreamableHandle;
 
@@ -45,6 +47,9 @@ private:
 		meta=(AllowPrivateAccess="true"))
 	FCharacterAppearanceSpec AppliedSpec;
 
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInstanceDynamic>> BodyMaterials;
+
 	FCharacterAppearanceSpec PendingSpec;
 	TSharedPtr<FStreamableHandle> ActiveLoadHandle;
 	uint64 RequestSerial = 0;
@@ -53,6 +58,9 @@ private:
 	void CancelAppearanceRequest();
 	void HandleAssetsLoaded(TSharedPtr<FStreamableHandle> LoadedHandle, uint64 CompletedSerial,
 	                        uint32 ExpectedSpecHash);
+
+	bool PrepareBodyMaterials(USkeletalMesh* Mesh, FName Parameter,
+	                          TArray<TObjectPtr<UMaterialInstanceDynamic>>& OutMaterials) const;
 
 	bool ApplyResolvedAppearance(const FCharacterAppearanceSpec& Candidate, USkeletalMesh* Mesh);
 };
