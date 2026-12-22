@@ -30,9 +30,14 @@ public:
 		return Spec.ArchetypeId.IsNone() ? nullptr : Archetypes.FindRef(Spec.ArchetypeId);
 	}
 
+	int32 GetBodyColorCount() const
+	{
+		return !BodyTintParameter.IsNone() && BodyPalette.Num() <= 256 ? BodyPalette.Num() : 0;
+	}
+
 	bool ResolveBodyTint(const FCharacterAppearanceSpec& Spec, FName& OutParameter, FLinearColor& OutColor) const
 	{
-		if (BodyTintParameter.IsNone() || BodyPalette.Num() > 256 || !BodyPalette.IsValidIndex(Spec.BodyColorIndex))
+		if (Spec.BodyColorIndex >= GetBodyColorCount())
 		{
 			return false;
 		}

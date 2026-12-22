@@ -53,6 +53,18 @@ bool UCharacterAppearanceComponent::RequestAppearance(const FCharacterAppearance
 		return false;
 	}
 
+	// Only bypass streaming for a tint change on the already applied mesh.
+	if (!ActiveLoadHandle.IsValid() && Candidate.BodyColorIndex != AppliedSpec.BodyColorIndex)
+	{
+		FCharacterAppearanceSpec Recolored = AppliedSpec;
+		Recolored.BodyColorIndex = Candidate.BodyColorIndex;
+		USkeletalMesh* Mesh = MeshRef.Get();
+		if (Candidate == Recolored && IsValid(Mesh) && Mesh == BodyComponent->GetSkeletalMeshAsset())
+		{
+			return ApplyResolvedAppearance(Candidate, Mesh);
+		}
+	}
+
 	// Candidate may refer to the current target. Snapshot it before replacing that request.
 	const FCharacterAppearanceSpec NextSpec = Candidate;
 	CancelAppearanceRequest();

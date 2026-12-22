@@ -3,8 +3,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+
 #include "ThousandFacesCharacter.generated.h"
 
 class UCharacterAppearanceComponent;
@@ -52,12 +54,21 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* MouseLookAction;
 
+	UPROPERTY(EditDefaultsOnly, Category="Input")
+	TObjectPtr<UInputAction> ToggleArchetypeAction;
+
+	UPROPERTY(EditDefaultsOnly, Category="Input")
+	TObjectPtr<UInputAction> CycleBodyColorAction;
+
 public:
 	/** Constructor */
 	AThousandFacesCharacter();
 
 	UFUNCTION(BlueprintCallable, Category="Appearance")
 	void ToggleArchetype();
+
+	UFUNCTION(BlueprintCallable, Category="Appearance")
+	void CycleBodyColor();
 
 	UFUNCTION(BlueprintCallable, Category="Appearance")
 	bool TryApplyArchetype(FName RequestedId);

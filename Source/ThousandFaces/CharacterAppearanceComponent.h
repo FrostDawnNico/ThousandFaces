@@ -30,6 +30,11 @@ public:
 		return ActiveLoadHandle.IsValid() ? PendingSpec : AppliedSpec;
 	}
 
+	int32 GetBodyColorCount() const
+	{
+		return IsValid(Catalog) ? Catalog->GetBodyColorCount() : 0;
+	}
+
 	// True means the request was accepted. Only a successful application changes AppliedSpec.
 	bool RequestAppearance(const FCharacterAppearanceSpec& Candidate);
 

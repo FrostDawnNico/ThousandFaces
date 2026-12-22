@@ -1,19 +1,20 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "ThousandFacesCharacter.h"
-#include "Engine/LocalPlayer.h"
+
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
-#include "GameFramework/CharacterMovementComponent.h"
-#include "GameFramework/SpringArmComponent.h"
-#include "GameFramework/Controller.h"
+#include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
 #include "InputActionValue.h"
-#include "ThousandFaces.h"
 
 #include "CharacterAppearanceComponent.h"
-
+#include "ThousandFaces.h"
 
 namespace
 {
@@ -76,6 +77,25 @@ void AThousandFacesCharacter::ToggleArchetype()
 	TryApplyArchetype(CurrentId == QuinnArchetypeId ? MannyArchetypeId : QuinnArchetypeId);
 }
 
+void AThousandFacesCharacter::CycleBodyColor()
+{
+	FCharacterAppearanceSpec Candidate = AppearanceComponent->GetTargetSpec();
+	const int32 Count = AppearanceComponent->GetBodyColorCount();
+	if (Candidate.BodyColorIndex >= Count)
+	{
+		UE_LOG(LogThousandFaces, Warning, TEXT("Cannot cycle body color at index %u with %d colors."),
+		       Candidate.BodyColorIndex, Count);
+		return;
+	}
+	if (Count == 1)
+	{
+		return;
+	}
+
+	Candidate.BodyColorIndex = static_cast<uint8>((Candidate.BodyColorIndex + 1) % Count);
+	AppearanceComponent->RequestAppearance(Candidate);
+}
+
 bool AThousandFacesCharacter::TryApplyArchetype(FName RequestedId) // Returns whether the request was accepted.
 {
 	FCharacterAppearanceSpec Candidate = AppearanceComponent->GetTargetSpec();
@@ -89,17 +109,39 @@ void AThousandFacesCharacter::SetupPlayerInputComponent(UInputComponent* PlayerI
 	// Set up action bindings
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
+		if (IsValid(ToggleArchetypeAction))
+		{
+			EnhancedInputComponent->BindAction(ToggleArchetypeAction, ETriggerEvent::Started, this,
+			                                   &AThousandFacesCharacter::ToggleArchetype);
+		}
+		else
+		{
+			UE_LOG(LogThousandFaces, Warning, TEXT("ToggleArchetypeAction is not configured."));
+		}
+
+		if (IsValid(CycleBodyColorAction))
+		{
+			EnhancedInputComponent->BindAction(CycleBodyColorAction, ETriggerEvent::Started, this,
+			                                   &AThousandFacesCharacter::CycleBodyColor);
+		}
+		else
+		{
+			UE_LOG(LogThousandFaces, Warning, TEXT("CycleBodyColorAction is not configured."));
+		}
+
 		// Jumping
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 
 		// Moving
-		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AThousandFacesCharacter::Move);
+		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this,
+		                                   &AThousandFacesCharacter::Move);
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this,
 		                                   &AThousandFacesCharacter::Look);
 
 		// Looking
-		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AThousandFacesCharacter::Look);
+		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this,
+		                                   &AThousandFacesCharacter::Look);
 	}
 	else
 	{
